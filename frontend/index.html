@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>E-Commerce App</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Product Management</h1>
+    
+    <div class="section">
+      <h2>Add New Product</h2>
+      <form id="add-form">
+        <input type="text" id="name" placeholder="Name" required>
+        <input type="text" id="description" placeholder="Description" required>
+        <input type="number" id="price" placeholder="Price" step="0.01" required>
+        <input type="text" id="category" placeholder="Category" required>
+        <input type="number" id="stock" placeholder="Stock" required>
+        <button type="submit">Add Product</button>
+      </form>
+    </div>
+
+    <div class="section">
+      <h2>Search Products</h2>
+      <input type="text" id="search-input" placeholder="Search...">
+      <button id="search-btn">Search</button>
+    </div>
+
+    <div class="section">
+      <h2>All Products</h2>
+      <div id="products-list"></div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
