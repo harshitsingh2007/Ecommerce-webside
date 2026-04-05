@@ -1,109 +1,195 @@
-
+/* global formatCurrency, summarizeInventory, filterProducts */
 const addForm = document.getElementById('add-form');
 const searchInput = document.getElementById('search-input');
+const categoryFilter = document.getElementById('category-filter');
 const searchBtn = document.getElementById('search-btn');
+const resetBtn = document.getElementById('reset-btn');
 const productsList = document.getElementById('products-list');
+const statusBanner = document.getElementById('status-banner');
+const statSkus = document.getElementById('stat-skus');
+const statUnits = document.getElementById('stat-units');
+const statLow = document.getElementById('stat-low');
 
+let cachedProducts = [];
 
-document.addEventListener('DOMContentLoaded', loadProducts);
+function announce(message) {
+  if (statusBanner) {
+    statusBanner.textContent = message;
+  }
+}
 
+function updateStats(products) {
+  if (!statSkus || !statUnits || !statLow) return;
+  const stats = summarizeInventory(products);
+  statSkus.textContent = String(stats.totalProducts);
+  statUnits.textContent = String(stats.totalUnits);
+  statLow.textContent = String(stats.lowStockCount);
+}
+
+function syncCategoryOptions(products) {
+  if (!categoryFilter) return;
+  const current = categoryFilter.value || 'All';
+  const categories = Array.from(new Set(products.map((p) => p.category))).sort();
+  categoryFilter.innerHTML = '';
+
+  const allOpt = document.createElement('option');
+  allOpt.value = 'All';
+  allOpt.textContent = 'All Categories';
+  categoryFilter.appendChild(allOpt);
+
+  for (const cat of categories) {
+    const opt = document.createElement('option');
+    opt.value = cat;
+    opt.textContent = cat;
+    categoryFilter.appendChild(opt);
+  }
+  categoryFilter.value = categories.includes(current) ? current : 'All';
+}
+
+function renderProducts(products) {
+  if (!productsList) return;
+  productsList.innerHTML = '';
+
+  if (products.length === 0) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No matching products found.';
+    productsList.appendChild(empty);
+    return;
+  }
+
+  for (const product of products) {
+    const card = document.createElement('article');
+    card.className = 'product-card';
+
+    const title = document.createElement('h3');
+    title.textContent = product.name;
+
+    const desc = document.createElement('p');
+    desc.textContent = product.description;
+
+    const price = document.createElement('p');
+    price.textContent = `Price: ${formatCurrency(product.price)}`;
+
+    const category = document.createElement('p');
+    category.textContent = `Category: ${product.category}`;
+
+    const stock = document.createElement('p');
+    stock.textContent = `Stock: ${product.stock}`;
+    if (Number(product.stock) <= 5) {
+      const badge = document.createElement('span');
+      badge.className = 'low-stock';
+      badge.textContent = ' Low Stock';
+      stock.append(' ', badge);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'product-actions';
+
+    const restockBtn = document.createElement('button');
+    restockBtn.type = 'button';
+    restockBtn.textContent = '+1 Stock';
+    restockBtn.addEventListener('click', () => adjustStock(product._id, 1));
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'delete-btn';
+    deleteBtn.textContent = 'Delete';
+    deleteBtn.addEventListener('click', () => deleteProduct(product._id));
+
+    actions.append(restockBtn, deleteBtn);
+    card.append(title, desc, price, category, stock, actions);
+    productsList.appendChild(card);
+  }
+}
 
 async function loadProducts() {
   try {
     const response = await fetch('/api/products');
+    if (!response.ok) throw new Error('Failed to load products');
     const products = await response.json();
-    displayProducts(products);
+    cachedProducts = products;
+    syncCategoryOptions(products);
+    updateStats(products);
+    renderProducts(
+      filterProducts(products, searchInput?.value || '', categoryFilter?.value || 'All'),
+    );
   } catch (err) {
-    console.error('Error loading products:', err);
+    announce(err.message || 'Unable to fetch products.');
   }
 }
 
+async function adjustStock(id, delta) {
+  try {
+    const response = await fetch(`/api/products/${encodeURIComponent(id)}/stock`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ delta }),
+    });
+    if (!response.ok) throw new Error('Failed to update stock');
+    await loadProducts();
+    announce('Stock updated.');
+  } catch (err) {
+    announce(err.message);
+  }
+}
 
-addForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  
-  const product = {
-    name: document.getElementById('name').value,
-    description: document.getElementById('description').value,
-    price: parseFloat(document.getElementById('price').value),
-    category: document.getElementById('category').value,
-    stock: parseInt(document.getElementById('stock').value)
+async function deleteProduct(id) {
+  try {
+    const response = await fetch(`/api/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!response.ok) throw new Error('Failed to delete product');
+    await loadProducts();
+    announce('Product removed.');
+  } catch (err) {
+    announce(err.message);
+  }
+}
+
+addForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const payload = {
+    name: document.getElementById('name')?.value || '',
+    description: document.getElementById('description')?.value || '',
+    price: Number(document.getElementById('price')?.value),
+    category: document.getElementById('category')?.value || '',
+    stock: Number(document.getElementById('stock')?.value),
   };
 
   try {
     const response = await fetch('/api/products', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(product)
+      body: JSON.stringify(payload),
     });
-    const newProduct = await response.json();
-    loadProducts();
+    const body = await response.json();
+    if (!response.ok) {
+      announce(body.message || 'Failed to add product.');
+      return;
+    }
     addForm.reset();
+    await loadProducts();
+    announce(`Added ${body.name}.`);
   } catch (err) {
-    console.error('Error adding product:', err);
+    announce(err.message);
   }
 });
 
-
-searchBtn.addEventListener('click', async () => {
-  const query = searchInput.value.trim();
-  if (!query) return;
-
-  try {
-    const response = await fetch(`/api/products/search?q=${query}`);
-    const products = await response.json();
-    displayProducts(products);
-  } catch (err) {
-    console.error('Error searching products:', err);
-  }
+searchBtn?.addEventListener('click', () => {
+  renderProducts(
+    filterProducts(cachedProducts, searchInput?.value || '', categoryFilter?.value || 'All'),
+  );
 });
 
+categoryFilter?.addEventListener('change', () => {
+  renderProducts(
+    filterProducts(cachedProducts, searchInput?.value || '', categoryFilter.value),
+  );
+});
 
-function displayProducts(products) {
-  productsList.innerHTML = '';
-  
-  products.forEach(product => {
-    const productCard = document.createElement('div');
-    productCard.className = 'product-card';
-    productCard.innerHTML = `
-      <h3>${product.name}</h3>
-      <p>${product.description}</p>
-      <p><strong>Price:</strong> $${product.price.toFixed(2)}</p>
-      <p><strong>Category:</strong> ${product.category}</p>
-      <p><strong>Stock:</strong> ${product.stock}</p>
-      <div class="product-actions">
-        <button onclick="editProduct('${product._id}')">Edit</button>
-        <button class="delete-btn" onclick="deleteProduct('${product._id}')">Delete</button>
-      </div>
-    `;
-    productsList.appendChild(productCard);
-  });
-}
+resetBtn?.addEventListener('click', () => {
+  if (searchInput) searchInput.value = '';
+  if (categoryFilter) categoryFilter.value = 'All';
+  renderProducts(cachedProducts);
+  announce('Filters cleared.');
+});
 
-async function editProduct(id) {
-  const newName = prompt('Enter new name:');
-  if (!newName) return;
-
-  try {
-    await fetch(`/api/products/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newName })
-    });
-    loadProducts();
-  } catch (err) {
-    console.error('Error updating product:', err);
-  }
-}
-
-
-async function deleteProduct(id) {
-  if (!confirm('Are you sure you want to delete this product?')) return;
-  
-  try {
-    await fetch(`/api/products/${id}`, { method: 'DELETE' });
-    loadProducts();
-  } catch (err) {
-    console.error('Error deleting product:', err);
-  }
-}
+document.addEventListener('DOMContentLoaded', loadProducts);
