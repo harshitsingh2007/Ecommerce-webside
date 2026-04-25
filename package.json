@@ -1,14 +1,16 @@
 {
-  "name": "assrr-33",
-  "version": "1.0.0",
-  "main": "index.js",
+  "name": "ecommerce-inventory-app",
+  "version": "1.1.0",
+  "main": "server/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server/index.js",
+    "dev": "nodemon server/index.js",
+    "test": "node --test tests/*.test.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "E-Commerce inventory and cart REST API with static management frontend.",
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^17.1.0",
